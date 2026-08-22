@@ -1,0 +1,2 @@
+const actions = ['Plan a 4-day trip', 'Make my day less hectic', 'How much should I budget?', 'Suggest activities in Paris', 'What should I pack?', 'Compare Paris and Rome'];
+export function QuickActions({ onSelect }) { return <div><p className="gt-prompt-label">Try a question</p><div className="gt-quick-actions">{actions.map((action) => <button type="button" key={action} onClick={() => onSelect(action)}>{action}</button>)}</div></div>; }
