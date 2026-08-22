@@ -1,109 +1,178 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { ArrowRight, CalendarDays, Check, ChevronDown, Compass, DollarSign, Home, MapPin, Menu, Plus, Search, Settings, Share2, Sparkles, X } from 'lucide-react'
 import './App.css'
 
-const apiRequest = async (path, options = {}) => {
-  const response = await fetch(path, { ...options, headers: { ...(options.body ? { 'Content-Type': 'application/json' } : {}), Authorization: `Bearer ${localStorage.getItem('roamly_token') || ''}`, ...options.headers } })
+const readApiResponse = async (response) => {
+  const contentType = response.headers.get('content-type') || ''
+  if (!contentType.includes('application/json')) throw new Error(response.ok ? 'The server returned an unexpected response.' : 'The backend is not available. Run npm run dev.')
   const result = await response.json()
-  if (!response.ok) throw new Error(result.error || 'The database request failed.')
+  if (!response.ok) throw new Error(result.error || 'The request could not be completed.')
   return result
 }
 
-function App() {
-  const [authenticated, setAuthenticated] = useState(false)
-  const [view, setView] = useState('home')
-  const [query, setQuery] = useState('')
-  const [sort, setSort] = useState('Recommended')
-  const [filter, setFilter] = useState('All trips')
-  const [data, setData] = useState({ trips: [], cities: [] })
-  const [error, setError] = useState('')
-  useEffect(() => { if (authenticated) apiRequest('/api/dashboard').then(setData).catch((requestError) => setError(requestError.message)) }, [authenticated])
-  const databaseTrips = data.trips.map((trip) => ({ ...trip, name: trip.name, detail: trip.description || `${trip.start_date || ''} – ${trip.end_date || ''}`, image: trip.cover_photo || trip.stops?.[0]?.image_url, tag: trip.status || 'Planned' }))
-  const filteredTrips = useMemo(() => {
-    const matches = databaseTrips.filter((trip) => `${trip.name} ${trip.detail} ${trip.tag}`.toLowerCase().includes(query.toLowerCase()) && (filter === 'All trips' || trip.tag === filter))
-    return sort === 'A–Z' ? [...matches].sort((a, b) => a.name.localeCompare(b.name)) : matches
-  }, [databaseTrips, filter, query, sort])
-  if (!authenticated) return <AuthGate onSuccess={() => setAuthenticated(true)} />
-  const goHome = () => setView('home')
-  const openTrip = (trip) => setView({ type: 'trip', trip })
+const apiRequest = async (path, options = {}) => {
+  const response = await fetch(path, { ...options, headers: { ...(options.body ? { 'Content-Type': 'application/json' } : {}), Authorization: `Bearer ${localStorage.getItem('roamly_token') || ''}`, ...options.headers } })
+  return readApiResponse(response)
+}
 
-  if (view === 'profile') return <ProfilePage onBack={goHome} />
-  if (view === 'new-plan') return <NewPlanPage onBack={goHome} onProfile={() => setView('profile')} onConfirm={(trip) => setView({ type: 'trip', trip })} />
-  if (view.type === 'trip') return <TripPage trip={view.trip} onBack={goHome} />
-  return <main className="app-shell">
-    <header className="topbar"><button className="brand" onClick={goHome} aria-label="Go to home"><span className="brand-mark">✦</span><span>trippy <i>trotters</i></span></button><nav><button className="active" onClick={goHome}>My trips</button><button onClick={() => setView('new-plan')}>Plan a trip</button><button>Inspiration</button></nav><button className="profile-button" onClick={() => setView('profile')} aria-label="Edit profile"><img src="https://i.pravatar.cc/100?img=47" alt="Alex Morgan" /><span>Alex</span><b>⌄</b></button></header>
-    <section className="hero-banner"><div className="hero-copy"><p className="eyebrow">YOUR PERSONAL TRAVEL SPACE</p><h1>Go somewhere<br /><em>you've never been.</em></h1><p className="hero-note">Keep the places that move you close. Plan the ones<br className="desktop-only" /> that are calling your name.</p></div><span className="hero-stamp">EST. 2024<br /><strong>✳</strong><br />TRAVEL<br />MORE</span></section>
-    {error && <p className="api-error" role="alert">{error} Sign in from the main GlobeTrotter app first.</p>}
-    <section className="content-wrap"><div className="toolbar"><label className="search"><span>⌕</span><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search your trips" /></label><div className="toolbar-actions"><label>Group by <select><option>Destination</option><option>Date</option></select></label><label>Filter <select value={filter} onChange={(event) => setFilter(event.target.value)}><option>All trips</option><option>Asia</option><option>Europe</option><option>Africa</option><option>Americas</option></select></label><label>Sort by <select value={sort} onChange={(event) => setSort(event.target.value)}><option>Recommended</option><option>A–Z</option></select></label></div></div>
-      <section className="section-block"><div className="section-heading"><div><p className="eyebrow">THE WORLD IS WAITING</p><h2>Top regional picks</h2></div><button className="text-link">View all <span>↗</span></button></div><div className="regional-grid">{filteredTrips.map((trip) => <button className="regional-card" key={trip.name} onClick={() => openTrip(trip)}><img src={trip.image} alt={trip.name} /><span className="card-shade" /><span className="card-label"><small>{trip.tag}</small><strong>{trip.name}</strong><span>{trip.detail}</span></span></button>)}</div>{filteredTrips.length === 0 && <p className="empty-state">No destinations match that search.</p>}</section>
-      <section className="section-block previous"><div className="section-heading"><div><p className="eyebrow">A LITTLE NOSTALGIA</p><h2>Previous trips</h2></div><button className="text-link">See archive <span>↗</span></button></div><div className="previous-grid">{data.trips.filter((trip) => trip.status === 'completed').map((trip) => <button className="previous-card" key={trip.id} onClick={() => openTrip({ ...trip, image: trip.cover_photo, detail: trip.description, date: `${trip.start_date || ''} – ${trip.end_date || ''}`, days: 'Saved trip', status: 'Completed' })}><img src={trip.cover_photo || 'https://images.unsplash.com/photo-1500534623283-312aade485b7?w=1000'} alt={trip.name} /><div className="previous-info"><div><h3>{trip.name}</h3><p>{trip.start_date || 'Date not set'} – {trip.end_date || 'Date not set'}</p></div><span className="trip-meta">Saved<br /><b>Completed</b></span></div></button>)}</div></section></section>
-    <button className="add-plan" onClick={() => setView('new-plan')}><span>+</span> Add a new plan</button>
+export function LegacyDashboard({ onLogout }) {
+  const [active, setActive] = useState('Overview')
+  const [menuOpen, setMenuOpen] = useState(false)
+  const [query, setQuery] = useState('')
+  const [selectedCity, setSelectedCity] = useState(null)
+  const [saved, setSaved] = useState([])
+  const [data, setData] = useState({ cities: [], trips: [], expenses: [] })
+
+  useEffect(() => {
+    fetch('/api/dashboard', { headers: { Authorization: `Bearer ${localStorage.getItem('roamly_token') || ''}` } }).then(readApiResponse).then(setData).catch(() => {})
+  }, [])
+
+  const cities = data.cities.filter((city) => `${city.name} ${city.country}`.toLowerCase().includes(query.toLowerCase()))
+  const trip = data.trips[0]
+  const navItems = [
+    { label: 'Overview', icon: Home }, { label: 'My trips', icon: Compass }, { label: 'Explore', icon: Search },
+    { label: 'Calendar', icon: CalendarDays }, { label: 'Budget', icon: DollarSign },
+  ]
+
+  const handleSave = (city) => {
+    setSaved((current) => current.includes(city.id) ? current.filter((id) => id !== city.id) : [...current, city.id])
+  }
+
+  return (
+    <div className="app-shell">
+      <aside className={menuOpen ? 'sidebar open' : 'sidebar'}>
+        <div className="brand"><span className="brand-mark"><Sparkles size={17} /></span><span>roamly</span></div>
+        <nav>{navItems.map(({ label, icon: Icon }) => <button className={active === label ? 'nav-item active' : 'nav-item'} onClick={() => { setActive(label); setMenuOpen(false) }} key={label}><Icon size={18} />{label}</button>)}</nav>
+        <div className="sidebar-bottom"><button className="nav-item"><Settings size={18} />Settings</button><div className="profile"><div className="avatar">AM</div><div><strong>Alex Morgan</strong><span>alex@example.com</span></div><ChevronDown size={16} /></div></div>
+      </aside>
+      {menuOpen && <button className="scrim" aria-label="Close menu" onClick={() => setMenuOpen(false)} />}
+      <main className="main-content">
+        <header className="topbar"><button className="mobile-menu" onClick={() => setMenuOpen(true)}><Menu size={22} /></button><div className="breadcrumbs"><span>Workspace</span><ArrowRight size={14} /><strong>{active}</strong></div><div className="top-actions"><button className="icon-button"><Search size={19} /></button><button className="share-button"><Share2 size={16} /> Share trip</button><button className="avatar small logout-button" onClick={onLogout}>AM</button></div></header>
+        <div className="page">
+          {active === 'Overview' && <>
+            <section className="welcome"><div><p className="eyebrow">Saturday, September 21, 2024</p><h1>Good morning, Alex <span>✦</span></h1><p className="subhead">Make some room for wonder.</p></div><button className="primary-button" onClick={() => setActive('My trips')}><Plus size={18} /> Plan a new trip</button></section>
+            <section className="stats"><div><span>UPCOMING ADVENTURE</span><strong>{trip?.name || 'Summer in Italy'}</strong><small><CalendarDays size={14} /> {trip?.start_date || 'Jun 12'} — {trip?.end_date || 'Jun 24, 2025'}</small></div><div><span>TRIP PROGRESS</span><strong>3 <em>/ 5</em> cities</strong><div className="progress"><i style={{ width: '60%' }} /></div></div><div><span>ESTIMATED BUDGET</span><strong>$4,280 <em>/ $5,000</em></strong><small className="green"><DollarSign size={14} /> $720 remaining</small></div></section>
+            <div className="section-heading"><div><p className="eyebrow">YOUR ITINERARY</p><h2>Summer in Italy</h2></div><button className="text-button" onClick={() => setActive('My trips')}>View full itinerary <ArrowRight size={16} /></button></div>
+            <section className="itinerary"><div className="route-line" />{(trip?.stops || [{ city: 'Rome', country: 'Italy', date: 'Jun 12 – 15', image_url: 'https://images.unsplash.com/photo-1552832230-c0197dd311b5?w=800' }, { city: 'Florence', country: 'Italy', date: 'Jun 15 – 19', image_url: 'https://images.unsplash.com/photo-1543429258-8a5e5a7a0f5e?w=800' }, { city: 'Amalfi Coast', country: 'Italy', date: 'Jun 19 – 24', image_url: 'https://images.unsplash.com/photo-1533104816931-20fa691ff6ca?w=800' }]).map((stop, index) => <article className="stop-card" key={stop.city}><div className="stop-number">0{index + 1}</div><img src={stop.image_url} alt={stop.city} /><div className="stop-info"><span>{stop.date}</span><h3>{stop.city}</h3><p><MapPin size={14} />{stop.country}</p></div><button className="more-button">•••</button></article>)}</section>
+            <div className="section-heading explore-heading"><div><p className="eyebrow">FIND YOUR NEXT PLACE</p><h2>Explore destinations</h2></div><div className="search-box"><Search size={17} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search cities or countries" /></div></div>
+            <section className="city-grid">{cities.slice(0, 3).map((city) => <article className="city-card" key={city.id} onClick={() => setSelectedCity(city)}><div className="city-image"><img src={city.image_url} alt={city.name} /><button className={saved.includes(city.id) ? 'save active' : 'save'} onClick={(event) => { event.stopPropagation(); handleSave(city) }}>{saved.includes(city.id) ? <Check size={16} /> : '♡'}</button></div><div className="city-copy"><div><h3>{city.name}</h3><p>{city.country}</p></div><span className="cost">${city.cost_index || 180}<small>/day</small></span></div></article>)}</section>
+          </>}
+          {active !== 'Overview' && <section className="empty-view"><div className="empty-icon"><Compass size={28} /></div><p className="eyebrow">ROAMLY WORKSPACE</p><h1>{active}</h1><p className="subhead">This view is connected to your trips, cities, activities, and budget records.</p><button className="primary-button" onClick={() => setActive('Overview')}><Home size={18} /> Back to overview</button></section>}
+        </div>
+      </main>
+      {selectedCity && <div className="modal-backdrop" onClick={() => setSelectedCity(null)}><div className="city-modal" onClick={(event) => event.stopPropagation()}><button className="close" onClick={() => setSelectedCity(null)}><X size={18} /></button><img src={selectedCity.image_url} alt={selectedCity.name} /><div><p className="eyebrow">DESTINATION GUIDE</p><h2>{selectedCity.name}</h2><p>{selectedCity.description}</p><button className="primary-button" onClick={() => handleSave(selectedCity)}>{saved.includes(selectedCity.id) ? <><Check size={17} /> Saved</> : 'Save destination'}</button></div></div></div>}
+    </div>
+  )
+}
+
+function Dashboard({ onLogout }) {
+  const user = JSON.parse(localStorage.getItem('roamly_user') || 'null')
+  const userName = user?.name || 'Alex Morgan'
+  const initials = userName.split(' ').map((part) => part[0]).join('').slice(0, 2).toUpperCase()
+  const [query, setQuery] = useState('')
+  const [filter, setFilter] = useState('All trips')
+  const [sort, setSort] = useState('Recommended')
+  const [data, setData] = useState({ cities: [], trips: [] })
+  const [menuOpen, setMenuOpen] = useState(false)
+
+  useEffect(() => { apiRequest('/api/dashboard').then(setData).catch(() => {}) }, [])
+  const savedTripCount = data.trips.length
+
+  const regionalTrips = [
+    { name: 'Kyoto, Japan', detail: 'Temples, tea & quiet streets', tag: 'Asia', image: 'https://images.unsplash.com/photo-1493976040374-85c8e12f0c0e?auto=format&fit=crop&w=900&q=85' },
+    { name: 'Amalfi Coast, Italy', detail: 'Cliffside days by the sea', tag: 'Europe', image: 'https://images.unsplash.com/photo-1533105079780-92b9be482077?auto=format&fit=crop&w=900&q=85' },
+    { name: 'Marrakech, Morocco', detail: 'Markets, mosaics & mint tea', tag: 'Africa', image: 'https://images.unsplash.com/photo-1597212618440-806262de4f6b?auto=format&fit=crop&w=900&q=85' },
+    { name: 'Patagonia, Chile', detail: 'Wild landscapes, wide open skies', tag: 'Americas', image: 'https://images.unsplash.com/photo-1526392060635-9d6019884377?auto=format&fit=crop&w=900&q=85' },
+  ]
+  const previousTrips = [
+    { name: 'Lisbon, Portugal', date: 'May 12 – 19, 2024', days: '7 days', image: 'https://images.unsplash.com/photo-1555881400-74d7acaacd8b?auto=format&fit=crop&w=1000&q=85' },
+    { name: 'Bali, Indonesia', date: 'Feb 03 – 14, 2024', days: '11 days', image: 'https://images.unsplash.com/photo-1537996194471-e657df975ab4?auto=format&fit=crop&w=1000&q=85' },
+    { name: 'Copenhagen, Denmark', date: 'Oct 20 – 25, 2023', days: '5 days', image: 'https://images.unsplash.com/photo-1513622470522-26c3c8a854bc?auto=format&fit=crop&w=1000&q=85' },
+  ]
+  const trips = regionalTrips.filter((trip) => `${trip.name} ${trip.detail} ${trip.tag}`.toLowerCase().includes(query.toLowerCase()) && (filter === 'All trips' || trip.tag === filter))
+  if (sort === 'A-Z') trips.sort((a, b) => a.name.localeCompare(b.name))
+
+  return <main className="home-page">
+    <header className="home-topbar"><button className="home-brand" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })} aria-label="Go to home"><span className="home-brand-mark">✦</span><span>trippy <i>trotters</i></span></button><nav className={menuOpen ? 'home-nav open' : 'home-nav'}><button className="active" onClick={() => setMenuOpen(false)}>My trips</button><button onClick={() => document.querySelector('.regional-section')?.scrollIntoView({ behavior: 'smooth' })}>Plan a trip</button><button onClick={() => document.querySelector('.previous-section')?.scrollIntoView({ behavior: 'smooth' })}>Inspiration</button></nav><div className="home-actions"><button className="home-mobile-menu" onClick={() => setMenuOpen(!menuOpen)} aria-label="Toggle navigation"><Menu size={20} /></button><button className="home-profile" onClick={onLogout} aria-label={`Sign out ${userName}`}><span>{initials}</span><b>⌄</b></button></div></header>
+    <section className="home-hero"><div className="home-hero-copy"><p className="eyebrow">YOUR PERSONAL TRAVEL SPACE</p><h1>Go somewhere<br /><em>you've never been.</em></h1><p>Keep the places that move you close. Plan the ones that are calling your name.</p></div><span className="hero-stamp">EST. 2024<br /><strong>✳</strong><br />TRAVEL<br />MORE</span></section>
+    <section className="home-content"><div className="home-toolbar"><label className="home-search"><Search size={18} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search your trips" /></label><div className="home-filters"><label>Group by<select><option>Destination</option><option>Date</option></select></label><label>Filter<select value={filter} onChange={(event) => setFilter(event.target.value)}><option>All trips</option><option>Asia</option><option>Europe</option><option>Africa</option><option>Americas</option></select></label><label>Sort by<select value={sort} onChange={(event) => setSort(event.target.value)}><option>Recommended</option><option>A-Z</option></select></label></div></div>
+      <section className="home-section regional-section" aria-label={`${savedTripCount} saved trips`}><div className="home-section-heading"><div><p className="eyebrow">THE WORLD IS WAITING</p><h2>Top regional picks</h2></div><button className="home-text-link">View all <ArrowRight size={15} /></button></div><div className="regional-grid">{trips.map((trip) => <button className="regional-card" key={trip.name}><img src={trip.image} alt={trip.name} /><span className="card-shade" /><span className="card-label"><small>{trip.tag}</small><strong>{trip.name}</strong><span>{trip.detail}</span></span></button>)}</div>{!trips.length && <p className="home-empty">No destinations match that search.</p>}</section>
+      <section className="home-section previous-section"><div className="home-section-heading"><div><p className="eyebrow">A LITTLE NOSTALGIA</p><h2>Previous trips</h2></div><button className="home-text-link">See archive <ArrowRight size={15} /></button></div><div className="previous-grid">{previousTrips.map((trip) => <article className="previous-card" key={trip.name}><img src={trip.image} alt={trip.name} /><div><div><h3>{trip.name}</h3><p>{trip.date}</p></div><span>{trip.days}<br /><b>Completed</b></span></div></article>)}</div></section>
+    </section><button className="add-plan" onClick={() => document.querySelector('.regional-section')?.scrollIntoView({ behavior: 'smooth' })}><Plus size={17} /> Add a new plan</button>
   </main>
 }
 
-function AuthGate({ onSuccess }) {
+function AuthScreen({ onLogin }) {
   const [mode, setMode] = useState('login')
-  const [form, setForm] = useState({ name: '', email: '', password: '' })
-  const [error, setError] = useState('')
-  const [loading, setLoading] = useState(false)
-  const isSignup = mode === 'signup'
+  const [registerStep, setRegisterStep] = useState('profile')
+  const [showPassword, setShowPassword] = useState(false)
+  const [profile, setProfile] = useState({ nationality: '', firstName: '', lastName: '', mobile: '', email: '' })
+  const [credentials, setCredentials] = useState({ username: '', password: '', confirmPassword: '' })
+  const [loginForm, setLoginForm] = useState({ identifier: '', password: '' })
+  const [status, setStatus] = useState({ message: '', error: '' })
+  const [, setLoading] = useState(false)
+  const googleButton = useRef(null)
+  const googleInitialized = useRef(false)
+  const isRegistering = mode === 'register'
+
+  useEffect(() => {
+    if (isRegistering || googleInitialized.current || !googleButton.current || !window.google || !import.meta.env.VITE_GOOGLE_CLIENT_ID) return
+    googleInitialized.current = true
+    window.google.accounts.id.initialize({ client_id: import.meta.env.VITE_GOOGLE_CLIENT_ID, callback: async ({ credential }) => {
+      try {
+        setLoading(true)
+        const response = await fetch('/api/auth/google', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ credential }) })
+        const result = await readApiResponse(response)
+        localStorage.setItem('roamly_user', JSON.stringify(result.user))
+        localStorage.setItem('roamly_token', result.token)
+        onLogin(result.user)
+      } catch (error) { setStatus({ message: '', error: error.message }) } finally { setLoading(false) }
+    } })
+    window.google.accounts.id.renderButton(googleButton.current, { theme: 'outline', size: 'large', width: 420, text: 'continue_with', shape: 'rectangular' })
+  }, [isRegistering, onLogin])
+
+  const updateProfile = (field) => (event) => setProfile({ ...profile, [field]: event.target.value })
+  const updateCredentials = (field) => (event) => setCredentials({ ...credentials, [field]: event.target.value })
   const submit = async (event) => {
     event.preventDefault()
-    setError('')
-    setLoading(true)
+    setStatus({ message: '', error: '' })
+    if (isRegistering && registerStep === 'profile') {
+      setRegisterStep('credentials')
+      return
+    }
+    if (isRegistering && credentials.password !== credentials.confirmPassword) {
+      setStatus({ message: '', error: 'Passwords need to match before you continue.' })
+      return
+    }
     try {
-      const result = await apiRequest(`/api/auth/${isSignup ? 'signup' : 'login'}`, { method: 'POST', body: JSON.stringify(form) })
-      localStorage.setItem('roamly_token', result.token)
+      setLoading(true)
+      const body = isRegistering
+        ? { name: `${profile.firstName} ${profile.lastName}`, email: profile.email, password: credentials.password, username: credentials.username, nationality: profile.nationality, mobile: profile.mobile }
+        : { email: loginForm.identifier, username: loginForm.identifier, password: loginForm.password }
+      const response = await fetch(`/api/auth/${isRegistering ? 'signup' : 'login'}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+      const result = await readApiResponse(response)
       localStorage.setItem('roamly_user', JSON.stringify(result.user))
-      onSuccess()
-    } catch (requestError) { setError(requestError.message) } finally { setLoading(false) }
+      localStorage.setItem('roamly_token', result.token)
+      onLogin(result.user)
+    } catch (error) { setStatus({ message: '', error: error.message }) } finally { setLoading(false) }
   }
-  return <main className="auth-gate"><section className="auth-art"><div className="brand auth-brand"><span className="brand-mark">✦</span><span>trippy <i>trotters</i></span></div><div><p className="eyebrow">YOUR NEXT ADVENTURE</p><h1>Go somewhere<br /><em>you've never been.</em></h1><p>Plan meaningful trips, save places worth returning to, and keep your route close.</p></div></section><section className="auth-card"><p className="eyebrow">TRIPPY TROTTERS</p><h2>{isSignup ? 'Create your account.' : 'Welcome back.'}</h2><p className="auth-subtitle">{isSignup ? 'Start planning your next story.' : 'Sign in to continue planning your next adventure.'}</p><div className="auth-tabs"><button className={!isSignup ? 'active' : ''} onClick={() => { setMode('login'); setError('') }} type="button">Login</button><button className={isSignup ? 'active' : ''} onClick={() => { setMode('signup'); setError('') }} type="button">Sign Up</button></div><form onSubmit={submit} className="auth-form">{isSignup && <label>Full name<input value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} placeholder="Alex Morgan" required /></label>}<label>Email<input type="email" value={form.email} onChange={(event) => setForm({ ...form, email: event.target.value })} placeholder="you@example.com" required /></label><label>Password<input type="password" value={form.password} onChange={(event) => setForm({ ...form, password: event.target.value })} placeholder="Your password" minLength="6" required /></label>{error && <p className="auth-error" role="alert">{error}</p>}<button className="auth-submit" disabled={loading} type="submit">{loading ? 'Connecting...' : isSignup ? 'Create account' : 'Login'} <span>↗</span></button></form><p className="auth-foot">{isSignup ? 'Already have an account? ' : "Don't have an account? "}<button type="button" onClick={() => { setMode(isSignup ? 'login' : 'signup'); setError('') }}>{isSignup ? 'Login' : 'Sign Up'}</button></p></section></main>
+
+  const selectMode = (nextMode) => {
+    setMode(nextMode)
+    setRegisterStep('profile')
+    setShowPassword(false)
+    setStatus({ message: '', error: '' })
+  }
+
+  return <main className="auth-shell">
+    <section className="auth-visual"><div className="auth-visual-topline"><div className="auth-brand"><span className="brand-mark"><span>t</span></span><span>trippyTrotters</span></div><span className="edition-label">&quot;Go where you feel most alive.&quot;</span></div><p className="eyebrow">A softer way to go</p><h1>Take the scenic<br /><em>route.</em></h1><p className="auth-description">Save the places that make you pause, then find your way back to them.</p><div className="auth-footer"><span>01</span><span className="footer-rule" /><span>COLLECT / WANDER / RETURN</span></div></section>
+    <section className="auth-panel"><div className="auth-content"><p className="eyebrow">{isRegistering ? `STEP ${registerStep === 'profile' ? '01' : '02'} / 02` : 'YOUR NEXT CHAPTER'}</p><h2>{isRegistering ? (registerStep === 'profile' ? 'Start your journey.' : 'Make it yours.') : 'Welcome back.'}</h2><p className="auth-intro">{isRegistering ? (registerStep === 'profile' ? 'Tell us a little about yourself, then choose how you will return.' : 'Choose the details you will use to return.') : 'The best trips are the ones you almost forgot about.'}</p><div className="auth-tabs"><button className={!isRegistering ? 'active' : ''} onClick={() => selectMode('login')} type="button">Existing user</button><button className={isRegistering ? 'active' : ''} onClick={() => selectMode('register')} type="button">New here</button></div>{isRegistering && <div className="step-progress" aria-label={`Registration step ${registerStep === 'profile' ? 'one' : 'two'} of two`}><span className={registerStep === 'profile' ? 'active' : ''} /><span className={registerStep === 'credentials' ? 'active' : ''} /></div>}<form className="auth-form" onSubmit={submit}>{isRegistering && registerStep === 'profile' && <><label>Nationality<select value={profile.nationality} onChange={updateProfile('nationality')} required><option value="">Select your nationality</option><option>American</option><option>British</option><option>Canadian</option><option>Indian</option><option>Australian</option><option>Other</option></select></label><div className="field-row"><label>First name<input value={profile.firstName} onChange={updateProfile('firstName')} placeholder="First name" required /></label><label>Last name<input value={profile.lastName} onChange={updateProfile('lastName')} placeholder="Last name" required /></label></div><label>Mobile number<input type="tel" value={profile.mobile} onChange={updateProfile('mobile')} placeholder="+1 555 000 0000" required /></label><label>Email address<input type="email" value={profile.email} onChange={updateProfile('email')} placeholder="you@example.com" required /></label></>}{isRegistering && registerStep === 'credentials' && <><label>Username<input value={credentials.username} onChange={updateCredentials('username')} placeholder="Choose a username" required /></label><label>Password<span className="password-wrap"><input type={showPassword ? 'text' : 'password'} value={credentials.password} onChange={updateCredentials('password')} placeholder="Create a password" required minLength="6" /><button className="password-toggle" type="button" onClick={() => setShowPassword(!showPassword)}>{showPassword ? 'Hide' : 'Show'}</button></span></label><label>Confirm password<input type={showPassword ? 'text' : 'password'} value={credentials.confirmPassword} onChange={updateCredentials('confirmPassword')} placeholder="Repeat your password" required minLength="6" /></label></>}{!isRegistering && <><label>Username or email<input type="text" value={loginForm.identifier} onChange={(event) => setLoginForm({ ...loginForm, identifier: event.target.value })} placeholder="you@example.com or username" required /></label><label>Password<span className="password-wrap"><input type={showPassword ? 'text' : 'password'} value={loginForm.password} onChange={(event) => setLoginForm({ ...loginForm, password: event.target.value })} placeholder="Your password" required minLength="6" /><button className="password-toggle" type="button" onClick={() => setShowPassword(!showPassword)}>{showPassword ? 'Hide' : 'Show'}</button></span></label><button type="button" className="text-link auth-forgot" onClick={() => setStatus({ message: 'Password reset instructions can be requested from the backend.', error: '' })}>Forgot password?</button></>}{status.error && <p className="form-error">{status.error}</p>}{status.message && <p className="form-message">{status.message}</p>}<button className="submit-button" type="submit">{isRegistering ? (registerStep === 'profile' ? 'Continue to credentials' : 'Create my account') : 'Sign in'} <ArrowRight size={17} /></button>{isRegistering && registerStep === 'credentials' && <button className="back-button" type="button" onClick={() => { setRegisterStep('profile'); setStatus({ message: '', error: '' }) }}>&larr; Back to your details</button>}{!isRegistering && <><div className="auth-divider"><span>or continue with</span></div><div className="google-button" ref={googleButton}>{!import.meta.env.VITE_GOOGLE_CLIENT_ID && <button type="button" onClick={() => setStatus({ message: '', error: 'Google sign-in needs VITE_GOOGLE_CLIENT_ID configured.' })}>G Continue with Google</button>}</div></>}</form><p className="auth-note">By continuing, you agree to make room for wonder.</p></div></section>
+  </main>
 }
 
-function ProfilePage({ onBack }) { return <main className="simple-page"><button className="back-link" onClick={onBack}>← Back to trips</button><div className="profile-panel"><p className="eyebrow">YOUR TRAVEL IDENTITY</p><h1>Edit profile</h1><img className="large-avatar" src="https://i.pravatar.cc/200?img=47" alt="Alex Morgan" /><label>Full name<input defaultValue="Alex Morgan" /></label><label>Email address<input defaultValue="alex@example.com" /></label><label>Home base<input defaultValue="Brooklyn, New York" /></label><button className="save-button" onClick={onBack}>Save changes</button></div></main> }
-function TripPage({ trip, onBack }) { return <main className="simple-page trip-page"><button className="back-link" onClick={onBack}>← Back to trips</button><img className="trip-hero" src={trip.image} alt={trip.name} /><div className="trip-detail"><p className="eyebrow">ITINERARY PREVIEW</p><h1>{trip.name}</h1><p>{trip.detail}</p><button className="save-button" onClick={onBack}>Add dates & details</button></div></main> }
-
-function NewPlanPage({ onBack, onProfile, onConfirm }) {
-  const [destination, setDestination] = useState('Kyoto, Japan')
-  const [startDate, setStartDate] = useState('2026-10-12')
-  const [endDate, setEndDate] = useState('2026-10-18')
-  const [selected, setSelected] = useState([])
-  const [recommendations, setRecommendations] = useState([])
-  const [cityId, setCityId] = useState(null)
-  const [saveError, setSaveError] = useState('')
-  useEffect(() => {
-    let cancelled = false
-    apiRequest(`/api/cities?search=${encodeURIComponent(destination.split(',')[0])}`).then((cities) => {
-      const city = cities[0]
-      if (!city || cancelled) return
-      setCityId(city.id)
-      return apiRequest(`/api/activities?city_id=${city.id}`)
-    }).then((activities) => { if (!cancelled && activities) setRecommendations(activities.map((activity) => ({ ...activity, price: Number(activity.estimated_cost || 0), image: activity.image_url, place: destination, description: activity.description || '' }))) }).catch((error) => { if (!cancelled) setSaveError(error.message) })
-    return () => { cancelled = true }
-  }, [destination])
-  const days = Math.max(1, Math.ceil((new Date(endDate) - new Date(startDate)) / 86400000) || 1)
-  const stayBudget = days * 145
-  const activityBudget = selected.reduce((total, activity) => total + activity.price, 0)
-  const totalBudget = stayBudget + activityBudget
-  const toggleActivity = (activity) => setSelected((current) => current.some((item) => item.name === activity.name) ? current.filter((item) => item.name !== activity.name) : [...current, activity])
-  const confirmTrip = async () => {
-    if (!cityId) return setSaveError('Choose a destination that exists in the cities database.')
-    setSaveError('')
-    try {
-      const trip = await apiRequest('/api/trips', { method: 'POST', body: JSON.stringify({ name: destination || 'Your next adventure', description: `${days} days · ${selected.length} activities planned`, start_date: startDate, end_date: endDate }) })
-      const stop = await apiRequest(`/api/trips/${trip.id}/stops`, { method: 'POST', body: JSON.stringify({ city_id: cityId, start_date: startDate, end_date: endDate, stop_order: 1 }) })
-      await Promise.all(selected.map((activity) => apiRequest(`/api/trip-stops/${stop.id}/activities`, { method: 'POST', body: JSON.stringify({ activity_id: activity.id, activity_date: startDate, estimated_cost: activity.price }) })))
-      onConfirm({ ...trip, name: destination, detail: `${days} days · ${selected.length} activities planned`, image: recommendations[0]?.image })
-    } catch (error) { setSaveError(error.message) }
-  }
-
-  return <main className="new-plan-page"><header className="topbar"><button className="brand" onClick={onBack} aria-label="Go to home"><span className="brand-mark">✦</span><span>trippy <i>trotters</i></span></button><nav><button onClick={onBack}>My trips</button><button className="active">Plan a trip</button><button>Inspiration</button></nav><button className="profile-button" onClick={onProfile} aria-label="Edit profile"><img src="https://i.pravatar.cc/100?img=47" alt="Alex Morgan" /><span>Alex</span><b>⌄</b></button></header>
-    <section className="plan-intro"><button className="back-link" onClick={onBack}>← Back to trips</button><p className="eyebrow">A NEW STORY TO TELL</p><h1>Where will you<br /><em>go next?</em></h1><p>Set the scene, then make it yours.</p></section>
-    <section className="plan-content"><div className="trip-form"><label>Destination<input value={destination} onChange={(event) => setDestination(event.target.value)} placeholder="e.g. Kyoto, Japan" /></label><div className="date-fields"><label>Start date<input type="date" value={startDate} onChange={(event) => setStartDate(event.target.value)} /></label><label>End date<input type="date" value={endDate} min={startDate} onChange={(event) => setEndDate(event.target.value)} /></label></div></div>
-      <div className="recommendation-heading"><div><p className="eyebrow">CURATED FOR YOUR TRIP</p><h2>Things to do in {destination || 'your destination'}</h2></div><span>{days} days</span></div>{saveError && <p className="api-error" role="alert">{saveError}</p>}<div className="activity-grid">{recommendations.map((activity) => { const isSelected = selected.some((item) => item.id === activity.id); return <article className={`activity-card ${isSelected ? 'selected' : ''}`} key={activity.id || activity.name}><img src={activity.image} alt={activity.name} /><div className="activity-card-body"><div><p>{activity.place}</p><h3>{activity.name}</h3><span>{activity.description}</span></div><div className="activity-footer"><b>{activity.price ? `$${activity.price}` : 'Free'}</b><button className="activity-add" onClick={() => toggleActivity(activity)} aria-label={`${isSelected ? 'Remove' : 'Add'} ${activity.name}`}>{isSelected ? '✓' : '+'}</button></div></div></article> })}</div>
-      <div className="budget-bar"><div><p className="eyebrow">YOUR ESTIMATED BUDGET</p><h2>${totalBudget.toLocaleString()}</h2><span>Stay, daily essentials & selected activities</span></div><div className="budget-breakdown"><span>Base trip <b>${stayBudget.toLocaleString()}</b></span><span>Activities <b>${activityBudget.toLocaleString()}</b></span></div><button className="confirm-button" onClick={confirmTrip}>Confirm trip <span>↗</span></button></div>
-    </section>
-  </main>
+function App() {
+  const [user, setUser] = useState(() => JSON.parse(localStorage.getItem('roamly_user') || 'null'))
+  return user ? <Dashboard onLogout={() => { localStorage.removeItem('roamly_user'); localStorage.removeItem('roamly_token'); setUser(null) }} /> : <AuthScreen onLogin={(nextUser) => { localStorage.setItem('roamly_user', JSON.stringify(nextUser)); setUser(nextUser) }} />
 }
 
 export default App

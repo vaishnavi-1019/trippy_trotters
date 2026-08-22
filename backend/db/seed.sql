@@ -1,3 +1,7 @@
+INSERT INTO users (name, email, password_hash, username, role)
+VALUES ('Administrator', 'admin123@gmail.com', '$2b$12$kA2G.14syrN4ivWPJjT6m.gqU6kfRypCuNF8Fh8a5gA/nHy2Cde32', 'admin123@gmail.com', 'admin')
+ON CONFLICT (email) DO UPDATE SET password_hash = EXCLUDED.password_hash, role = 'admin';
+
 INSERT INTO cities (name, country, country_code, region, latitude, longitude, cost_index, popularity, description, image_url)
 VALUES
   ('Lisbon', 'Portugal', 'PT', 'Lisbon', 38.7223, -9.1393, 145, 95, 'Golden light, tiled streets, and Atlantic air.', 'https://images.unsplash.com/photo-1555881400-74d7acaacd8b?w=900'),

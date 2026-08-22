@@ -1,7 +1,13 @@
 import { useState } from 'react'
-import './App.css'
+import './login.css'
 
-function App() {
+const readApiResponse = async (response) => {
+  const result = await response.json()
+  if (!response.ok) throw new Error(result.error || 'The request could not be completed.')
+  return result
+}
+
+function App({ onAdminLogin, onNormalLogin }) {
   const [mode, setMode] = useState(window.location.hash === '#reset' ? 'reset' : 'login')
   const [registerStep, setRegisterStep] = useState('profile')
   const [resetStep, setResetStep] = useState('identify')
@@ -12,12 +18,20 @@ function App() {
   const [profile, setProfile] = useState({ firstName: '', lastName: '', email: '', phone: '' })
   const [credentials, setCredentials] = useState({ username: '', password: '', confirmPassword: '' })
   const [resetData, setResetData] = useState({ account: '', password: '', confirmPassword: '' })
+  const [registeredUser, setRegisteredUser] = useState(() => {
+    try {
+      return JSON.parse(window.localStorage.getItem('trippyTrottersUser'))
+    } catch {
+      return null
+    }
+  })
 
   const isRegistering = mode === 'register'
   const isResetting = mode === 'reset'
 
-  function handleSubmit(event) {
+  async function handleSubmit(event) {
     event.preventDefault()
+    setError('')
     if (isRegistering && registerStep === 'profile') {
       setRegisterStep('credentials')
       return
@@ -26,12 +40,33 @@ function App() {
       setError('Passwords need to match before you continue.')
       return
     }
+    try {
+      const response = await fetch(`/api/auth/${isRegistering ? 'signup' : 'login'}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(isRegistering
+          ? { name: `${profile.firstName} ${profile.lastName}`, email: profile.email, password: credentials.password, username: credentials.username, mobile: profile.phone }
+          : { email: credentials.username, password: credentials.password }),
+      })
+      const result = await readApiResponse(response)
+      window.localStorage.setItem('roamly_user', JSON.stringify(result.user))
+      window.localStorage.setItem('roamly_token', result.token)
+      if (result.user.email === 'admin123@gmail.com') onAdminLogin?.()
+      else onNormalLogin?.()
+    } catch (requestError) {
+      setError(requestError.message)
+      return
+    }
     setSubmitted(true)
   }
 
   function handleResetSubmit(event) {
     event.preventDefault()
     if (resetStep === 'identify') {
+      if (!registeredUser || (resetData.account !== registeredUser.username && resetData.account !== registeredUser.email)) {
+        setError('We could not find an account with those details.')
+        return
+      }
       setResetStep('password')
       return
     }
@@ -39,6 +74,9 @@ function App() {
       setError('Passwords need to match before you continue.')
       return
     }
+    const updatedUser = { ...registeredUser, password: resetData.password }
+    window.localStorage.setItem('trippyTrottersUser', JSON.stringify(updatedUser))
+    setRegisteredUser(updatedUser)
     setResetDone(true)
   }
 
@@ -55,6 +93,7 @@ function App() {
     setResetStep('identify')
     setResetDone(false)
     setError('')
+    setShowPassword(false)
     window.location.hash = 'reset'
   }
 
@@ -68,7 +107,7 @@ function App() {
       <section className="visual-panel" aria-label="trippyTrotters travel inspiration">
         <div className="visual-topline">
           <span className="brand-mark"><span>t</span> trippyTrotters</span>
-          <span className="edition-label">EST. 2024 / EVERYWHERE</span>
+          <span className="edition-label">"Go where you feel most alive."</span>
         </div>
         <div className="sun-glow" />
         <div className="route-line route-one" />
@@ -129,9 +168,9 @@ function App() {
                 <label>Phone number<input type="tel" placeholder="+1 555 000 0000" value={profile.phone} onChange={(event) => setProfile({ ...profile, phone: event.target.value })} required /></label>
               </>}
               {(!isRegistering || registerStep === 'credentials') && <>
-                <label>Username<input type="text" placeholder="Choose a username" value={credentials.username} onChange={(event) => setCredentials({ ...credentials, username: event.target.value })} required /></label>
+                <label>Username<input type="text" placeholder={isRegistering ? 'Choose a username' : 'Your username'} value={credentials.username} onChange={(event) => { setCredentials({ ...credentials, username: event.target.value }); setError('') }} required /></label>
                 <label>Password
-                  <span className="password-wrap"><input type={showPassword ? 'text' : 'password'} placeholder="Create a password" value={credentials.password} onChange={(event) => { setCredentials({ ...credentials, password: event.target.value }); setError('') }} required /><button type="button" className="password-toggle" onClick={() => setShowPassword(!showPassword)} aria-label={showPassword ? 'Hide password' : 'Show password'}>{showPassword ? 'Hide' : 'Show'}</button></span>
+                  <span className="password-wrap"><input type={showPassword ? 'text' : 'password'} placeholder={isRegistering ? 'Create a password' : 'Enter your password'} value={credentials.password} onChange={(event) => { setCredentials({ ...credentials, password: event.target.value }); setError('') }} required /><button type="button" className="password-toggle" onClick={() => setShowPassword(!showPassword)} aria-label={showPassword ? 'Hide password' : 'Show password'}>{showPassword ? 'Hide' : 'Show'}</button></span>
                 </label>
                 {isRegistering && <label>Confirm password<input type={showPassword ? 'text' : 'password'} placeholder="Repeat your password" value={credentials.confirmPassword} onChange={(event) => { setCredentials({ ...credentials, confirmPassword: event.target.value }); setError('') }} required /></label>}
               </>}

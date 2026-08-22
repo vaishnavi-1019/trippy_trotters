@@ -30,6 +30,7 @@
 .sun-glow, .route-line { display: none; }
 .eyebrow { color: #6c8dad; }
 .visual-panel .eyebrow { color: #b7d1e8; }
+.visual-copy h1, .form-heading h2, .success-message strong { font-family: 'Source Serif 4', serif; font-style: italic; }
 .visual-copy h1 em { color: #c3dff4; }
 .visual-description { color: rgba(247, 250, 255, .78); }
 .form-panel { color: #102a49; background: #fff; }
