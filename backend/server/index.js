@@ -3,12 +3,14 @@ import express from 'express'
 import cors from 'cors'
 import pg from 'pg'
 import crypto from 'node:crypto'
+import { OAuth2Client } from 'google-auth-library'
 
 const { Pool } = pg
 const app = express()
 const env = globalThis.process?.env || {}
 const port = env.PORT || 3001
 const pool = env.DATABASE_URL ? new Pool({ connectionString: env.DATABASE_URL }) : null
+const googleClient = env.GOOGLE_CLIENT_ID ? new OAuth2Client(env.GOOGLE_CLIENT_ID) : null
 app.use(cors())
 app.use(express.json())
 
@@ -28,24 +30,37 @@ const demo = {
 }
 app.get('/api/health', (_req, res) => res.json({ ok: true, database: Boolean(pool) }))
 app.post('/api/auth/register', async (req, res) => {
-  const { name, email, password } = req.body
-  if (!name || !email || !password || password.length < 6) return res.status(400).json({ error: 'Name, email, and a password of at least 6 characters are required.' })
-  if (!pool) return res.status(201).json({ user: { id: `demo-${Date.now()}`, name, email } })
+  const { name, email, password, username, nationality, mobile } = req.body
+  if (!name || !email || !password || password.length < 6 || !nationality || !mobile || !username) return res.status(400).json({ error: 'Please complete all profile and account details.' })
+  if (!pool) return res.status(201).json({ user: { id: `demo-${Date.now()}`, name, email, username, nationality, mobile } })
   try {
-    const result = await pool.query('INSERT INTO users (name, email, password_hash) VALUES ($1, $2, $3) RETURNING id, name, email, profile_photo, country, city', [name, email.toLowerCase(), hashPassword(password)])
+    const result = await pool.query('INSERT INTO users (name, email, password_hash, username, nationality, mobile_number) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id, name, email, username, nationality, mobile_number, profile_photo, country, city', [name, email.toLowerCase(), hashPassword(password), username, nationality, mobile])
     return res.status(201).json({ user: result.rows[0] })
   } catch (error) { return res.status(error.code === '23505' ? 409 : 500).json({ error: error.code === '23505' ? 'That email is already registered.' : 'Unable to create your account.' }) }
 })
 app.post('/api/auth/login', async (req, res) => {
-  const { email, password } = req.body
-  if (!email || !password) return res.status(400).json({ error: 'Email and password are required.' })
-  if (!pool) return res.json({ user: { id: 'demo-user', name: email.split('@')[0], email } })
+  const { email, username, password } = req.body
+  const identifier = email || username
+  if (!identifier || !password) return res.status(400).json({ error: 'Username or email and password are required.' })
+  if (!pool) return res.json({ user: { id: 'demo-user', name: identifier.split('@')[0], email: identifier } })
   try {
-    const result = await pool.query('SELECT id, name, email, profile_photo, country, city, password_hash FROM users WHERE email = $1', [email.toLowerCase()])
+    const result = await pool.query('SELECT id, name, email, username, nationality, mobile_number, profile_photo, country, city, password_hash FROM users WHERE LOWER(email) = LOWER($1) OR LOWER(username) = LOWER($1) LIMIT 1', [identifier])
     if (!result.rows[0] || !verifyPassword(password, result.rows[0].password_hash)) return res.status(401).json({ error: 'Email or password is incorrect.' })
     const { password_hash: _passwordHash, ...user } = result.rows[0]
     return res.json({ user })
   } catch (_error) { return res.status(500).json({ error: 'Unable to sign you in right now.' }) }
+})
+app.post('/api/auth/google', async (req, res) => {
+  if (!googleClient) return res.status(503).json({ error: 'Google sign-in is not configured on the server.' })
+  try {
+    const ticket = await googleClient.verifyIdToken({ idToken: req.body.credential, audience: env.GOOGLE_CLIENT_ID })
+    const payload = ticket.getPayload()
+    if (!payload?.email || !payload.email_verified) return res.status(401).json({ error: 'Google could not verify this account.' })
+    const user = { name: payload.name || payload.email.split('@')[0], email: payload.email.toLowerCase(), profile_photo: payload.picture || null }
+    if (!pool) return res.json({ user: { id: `google-${payload.sub}`, ...user } })
+    const result = await pool.query('INSERT INTO users (name, email, password_hash, profile_photo) VALUES ($1, $2, $3, $4) ON CONFLICT (email) DO UPDATE SET name = EXCLUDED.name, profile_photo = EXCLUDED.profile_photo, updated_at = now() RETURNING id, name, email, profile_photo, country, city', [user.name, user.email, hashPassword(crypto.randomBytes(32).toString('hex')), user.profile_photo])
+    return res.json({ user: result.rows[0] })
+  } catch (_error) { return res.status(401).json({ error: 'Google sign-in could not be completed.' }) }
 })
 app.post('/api/auth/forgot-password', async (req, res) => {
   const { email } = req.body
@@ -68,4 +83,12 @@ app.post('/api/trips', async (req, res) => {
   const result = await pool.query('INSERT INTO trips (user_id, name, description, start_date, end_date, status) VALUES ($1,$2,$3,$4,$5,$6) RETURNING *', [user_id, name, description, start_date, end_date, 'planning'])
   res.status(201).json(result.rows[0])
 })
-app.listen(port, () => console.log(`Roamly API listening on http://localhost:${port}`))
+const startServer = async () => {
+  if (pool) await pool.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS username VARCHAR(80), ADD COLUMN IF NOT EXISTS nationality VARCHAR(80), ADD COLUMN IF NOT EXISTS mobile_number VARCHAR(40)')
+  app.listen(port, () => console.log(`Roamly API listening on http://localhost:${port}`))
+}
+
+startServer().catch((error) => {
+  console.error('Unable to prepare the database:', error.message)
+  process.exitCode = 1
+})
